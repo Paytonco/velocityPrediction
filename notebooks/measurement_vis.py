@@ -36,7 +36,7 @@ with app.setup:
     import polars as pl
 
     if not os.getenv('DJANGO_SETTINGS_MODULE'):
-        from utils import initialize_django_in_notebook
+        from rna_vel_pred.utils import initialize_django_in_notebook
         initialize_django_in_notebook()
 
     from rna_vel_pred import datasets
@@ -50,7 +50,7 @@ def _():
 
 @app.function
 def make_plot(dataset):
-    fig_width = jour_sizes['IEEEtran']['twocol'] / 4
+    fig_width = jour_sizes['IEEEtran']['twocol'] / 2
     fig, ax = plt.subplots(figsize=(fig_width, fig_width / golden))
     fig.subplots_adjust(left=0.20, right=0.98, bottom=0.30, top=0.95)
 
@@ -79,12 +79,15 @@ def make_plot_pseudotime(dataset):
     fig_width = jour_sizes['IEEEtran']['twocol'] / 2
     fig, ax = plt.subplots(figsize=(fig_width, fig_width / golden))
     fig.subplots_adjust(left=0.13, right=0.99, bottom=0.15, top=0.99)
-    
+
     position = dataset['position']
+    velocity = dataset['velocity']
     x = position.sel(component='x_1')
     y = position.sel(component='x_2')
+    u = velocity.sel(component='x_1')
+    v = velocity.sel(component='x_2')
     t = dataset.coords['pseudotime']
-    
+
     ax.scatter(
         x, y,
         facecolors='none',
@@ -94,7 +97,31 @@ def make_plot_pseudotime(dataset):
         vmax=1,
         s=15,
     )
+    ax.quiver(x, y, u, v)
     ax.set(xlabel='$x_1$', ylabel='$x_2$')
+    return fig, ax
+
+
+@app.function
+def make_plot_pseudotime_index(dataset):
+    fig_width = jour_sizes['IEEEtran']['twocol'] / 2
+    fig, ax = plt.subplots(figsize=(fig_width, fig_width / golden))
+    fig.subplots_adjust(left=0.15, right=0.99, bottom=0.17, top=0.99)
+
+    measurement_index = np.linspace(0, 1, dataset.sizes['measurement'])
+    measurement_index[0] = 1.
+    pseudotime = dataset.coords['pseudotime'].values
+    pseudotime = (pseudotime - pseudotime.min()) / np.ptp(pseudotime)
+
+    ax.plot(measurement_index, pseudotime)
+    # ax.plot(measurement_index, measurement_index / pseudotime)
+    # ax.plot(measurement_index, measurement_index / pseudotime * pseudotime)
+    ax.set(
+        xlabel='Normalized measurement index',
+        ylabel='Normalized pseudotime',
+        xlim=(0, 1),
+        ylim=(0, 1),
+    )
     return fig, ax
 
 
@@ -127,24 +154,16 @@ def subsample_dataset(rng, dataset, subsample_frac):
 def _(seed):
     _measurement_count = 4000
     _rng = np.random.default_rng(seed=seed)
-    _fig, _ax = make_plot(subsample_dataset(_rng, datasets.make_measurement_dataset(
-        *datasets.get_simple_motif(_rng, _measurement_count, 0.05)
-    ), 0.005))
+    _dataset = datasets.make_measurement_dataset(
+        *datasets.process_simple_motif(_rng, _measurement_count, 0.05)
+    )
+    _fig, _ax = make_plot(subsample_dataset(_rng, _dataset, 0.005))
+    _pseudotime_index_fig, _ = make_plot_pseudotime_index(_dataset)
     _fig.savefig(save_dir/'DatasetMotifSimple.pdf')
     _fig.savefig('DatasetMotifSimple.pdf')
-    _fig
-    return
-
-
-@app.cell
-def _(seed):
-    _measurement_count = 4000
-    _rng = np.random.default_rng(seed=seed)
-    _fig, _ax = make_plot(subsample_dataset(_rng, datasets.make_measurement_dataset(
-        *datasets.get_oscillation_motif(_rng, _measurement_count, 0.05)
-    ), 0.01))
-    _fig.savefig(save_dir/'DatasetMotifOscillation.pdf')
-    _fig
+    _pseudotime_index_fig.savefig(save_dir/'DatasetMotifSimplePseudotimeIndex.pdf')
+    _pseudotime_index_fig.savefig('DatasetMotifSimplePseudotimeIndex.pdf')
+    mo.vstack([_fig, _pseudotime_index_fig])
     return
 
 
@@ -153,13 +172,13 @@ def _(seed):
     _measurement_count = 4000
     _rng = np.random.default_rng(seed=seed)
     _dataset = datasets.make_measurement_dataset(
-        *datasets.get_bifurcation_motif(_rng, _measurement_count, 0.05)
+        *datasets.process_oscillation_motif(_rng, _measurement_count, 0.05)
     )
-    _fig, _ax = make_plot(subsample_dataset(_rng, _dataset, 0.008))
-    _max = np.abs(_dataset['position'].sel(component='x_2')).max()
-    _ax.set_ylim((-_max + 1, _max + 1))
-    _fig.savefig(save_dir/'DatasetMotifBifurcation.pdf')
-    _fig
+    _fig, _ax = make_plot(subsample_dataset(_rng, _dataset, 0.01))
+    _pseudotime_index_fig, _ = make_plot_pseudotime_index(_dataset)
+    _fig.savefig(save_dir/'DatasetMotifOscillation.pdf')
+    _pseudotime_index_fig.savefig(save_dir/'DatasetMotifOscillationPseudotimeIndex.pdf')
+    mo.vstack([_fig, _pseudotime_index_fig])
     return
 
 
@@ -167,11 +186,31 @@ def _(seed):
 def _(seed):
     _measurement_count = 4000
     _rng = np.random.default_rng(seed=seed)
-    _fig, _ax = make_plot(subsample_dataset(_rng, datasets.make_measurement_dataset(
-        *datasets.get_detransition_motif(_rng, _measurement_count, 0.05)
-    ), 0.08))
+    _dataset = datasets.make_measurement_dataset(
+        *datasets.process_bifurcation_motif(_rng, _measurement_count, 0.05)
+    )
+    _fig, _ax = make_plot(subsample_dataset(_rng, _dataset, 0.008))
+    _pseudotime_index_fig, _ = make_plot_pseudotime_index(_dataset)
+    _max = np.abs(_dataset['position'].sel(component='x_2')).max()
+    _ax.set_ylim((-_max + 1, _max + 1))
+    _fig.savefig(save_dir/'DatasetMotifBifurcation.pdf')
+    _pseudotime_index_fig.savefig(save_dir/'DatasetMotifBifurcationPseudotimeIndex.pdf')
+    mo.vstack([_fig, _pseudotime_index_fig])
+    return
+
+
+@app.cell
+def _(seed):
+    _measurement_count = 4000
+    _rng = np.random.default_rng(seed=seed)
+    _dataset = datasets.make_measurement_dataset(
+        *datasets.process_detransition_motif(_rng, _measurement_count, 0.05)
+    )
+    _fig, _ax = make_plot(subsample_dataset(_rng, _dataset, 0.08))
+    _pseudotime_index_fig, _ = make_plot_pseudotime_index(_dataset)
     _fig.savefig(save_dir/'DatasetMotifDetransition.pdf')
-    _fig
+    _pseudotime_index_fig.savefig(save_dir/'DatasetMotifDetransitionPseudotimeIndex.pdf')
+    mo.vstack([_fig, _pseudotime_index_fig])
     return
 
 
@@ -185,46 +224,49 @@ def _():
 
 @app.cell
 def _(processed_data_dir, raw_data_dir):
-    _fig, _ax = make_plot_pseudotime(datasets.get_dataset(
-        processed_file_path=processed_data_dir/'pancreas'/'pancreas.nc',
-        process_dataset_func=partial(datasets.process_pancreas, raw_data_dir/'pancreas'/'pancreas.h5ad'),
-    ))
-    _fig.savefig(save_dir/'DatasetPancreas.pdf')
-    _fig.savefig('DatasetPancreas.pdf')
-    _fig
-    return
-
-
-@app.cell
-def _(processed_data_dir, raw_data_dir):
-    datasets.get_dataset(
+    _dataset = datasets.get_dataset(
         processed_file_path=processed_data_dir/'pancreas'/'pancreas.nc',
         process_dataset_func=partial(datasets.process_pancreas, raw_data_dir/'pancreas'/'pancreas.h5ad'),
     )
+    _fig, _ax = make_plot_pseudotime(_dataset)
+    _pseudotime_index_fig, _ = make_plot_pseudotime_index(_dataset)
+    _fig.savefig(save_dir/'DatasetPancreas.pdf')
+    _fig.savefig('DatasetPancreas.pdf')
+    _pseudotime_index_fig.savefig(save_dir/'DatasetPancreasPseudotimeIndex.pdf')
+    _pseudotime_index_fig.savefig('DatasetPancreasPseudotimeIndex.pdf')
+    mo.vstack([_fig, _pseudotime_index_fig])
     return
 
 
 @app.cell
 def _(processed_data_dir, raw_data_dir):
-    _fig, _ax = make_plot_pseudotime(datasets.get_dataset(
+    _dataset = datasets.get_dataset(
         processed_file_path=processed_data_dir/'dentate_gyrus'/'dentate_gyrus.nc',
         process_dataset_func=partial(datasets.process_dentate_gyrus, raw_data_dir/'dentate_gyrus'/'dentate_gyrus.h5ad'),
-    ))
+    )
+    _fig, _ax = make_plot_pseudotime(_dataset)
+    _pseudotime_index_fig, _ = make_plot_pseudotime_index(_dataset)
     _fig.savefig(save_dir/'DatasetDentateGyrus.pdf')
     _fig.savefig('DatasetDentateGyrus.pdf')
-    _fig
+    _pseudotime_index_fig.savefig(save_dir/'DatasetDentateGyrusPseudotimeIndex.pdf')
+    _pseudotime_index_fig.savefig('DatasetDentateGyrusPseudotimeIndex.pdf')
+    mo.vstack([_fig, _pseudotime_index_fig])
     return
 
 
 @app.cell
 def _(processed_data_dir, raw_data_dir):
-    _fig, _ax = make_plot_pseudotime(datasets.get_dataset(
+    _dataset = datasets.get_dataset(
         processed_file_path=processed_data_dir/'bonemarrow'/'bonemarrow.nc',
         process_dataset_func=partial(datasets.process_bonemarrow, raw_data_dir/'bonemarrow'/'bonemarrow.h5ad'),
-    ))
+    )
+    _fig, _ax = make_plot_pseudotime(_dataset)
+    _pseudotime_index_fig, _ = make_plot_pseudotime_index(_dataset)
     _fig.savefig(save_dir/'DatasetBonemarrow.pdf')
     _fig.savefig('DatasetBonemarrow.pdf')
-    _fig
+    _pseudotime_index_fig.savefig(save_dir/'DatasetBonemarrowPseudotimeIndex.pdf')
+    _pseudotime_index_fig.savefig('DatasetBonemarrowPseudotimeIndex.pdf')
+    mo.vstack([_fig, _pseudotime_index_fig])
     return
 
 
