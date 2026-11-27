@@ -12,7 +12,7 @@ with app.setup:
     import marimo as mo
     import polars as pl
 
-    import utils
+    from rna_vel_pred import utils
     from generate_sweep_datasets import get_git_commit, get_tags
 
     if not os.getenv('DJANGO_SETTINGS_MODULE'):

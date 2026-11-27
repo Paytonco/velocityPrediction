@@ -12,7 +12,7 @@ with app.setup:
     import marimo as mo
     import polars as pl
 
-    import utils
+    from rna_vel_pred import utils
 
     if not os.getenv('DJANGO_SETTINGS_MODULE'):
         utils.initialize_django_in_notebook()

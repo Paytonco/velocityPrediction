@@ -16,6 +16,7 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent.parent
 DIR_OUT = (BASE_DIR / "../.." / "out/django-velocityPrediction").resolve()
 DIR_DATA = DIR_OUT/'data'
+DIR_DATA_PROCESSED = DIR_DATA/'processed'
 DIR_RUNS = DIR_OUT/'runs'
 
 
