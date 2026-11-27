@@ -39,7 +39,7 @@ class Command(BaseCommand):
         command = [
             sys.executable,
             str(settings.BASE_DIR / "manage.py"),
-            "train_experiment",
+            "train",
             alt_id,
         ]
         run_dir = experiment.run_dir()

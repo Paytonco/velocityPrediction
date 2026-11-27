@@ -1,0 +1,145 @@
+{
+  "parameters": [
+    {
+      "name": "rng_seed",
+      "description": "Seed combined with each dataset name for reproducible generation and splitting.",
+      "type": "int",
+      "default": "0xb2615567604e8d233d896a7564268a11"
+    },
+    {
+      "name": "fit",
+      "description": "Whether to train the model for the experiment.",
+      "type": "bool",
+      "default": "True"
+    },
+    {
+      "name": "predict",
+      "description": "Whether to run model prediction after training setup.",
+      "type": "bool",
+      "default": "False"
+    },
+    {
+      "name": "batch_size",
+      "description": "Number of graph samples loaded in each training batch.",
+      "type": "int",
+      "default": "1024"
+    },
+    {
+      "name": "learning_rate",
+      "description": "Learning rate used by the Adam optimizer.",
+      "type": "float",
+      "default": "0.001"
+    },
+    {
+      "name": "max_steps",
+      "description": "Maximum number of optimizer steps run by the Lightning trainer.",
+      "type": "int",
+      "default": "1024"
+    },
+    {
+      "name": "val_check_interval",
+      "description": "Number of training batches between validation checks.",
+      "type": "int",
+      "default": "10"
+    },
+    {
+      "name": "layers",
+      "description": "Number of graph-network layers in the velocity prediction model.",
+      "type": "int",
+      "default": "3"
+    },
+    {
+      "name": "umap_dimension",
+      "description": "Number of dimensions in the UMAP embedding generated from scVelo data.",
+      "type": "int",
+      "default": "2"
+    },
+    {
+      "name": "sparsity_step",
+      "description": "Stride used to partition candidates before nearest-neighbor selection.",
+      "type": "int",
+      "default": "10"
+    },
+    {
+      "name": "neighbor_count",
+      "description": "Number of neighboring measurements connected to each graph point.",
+      "type": "int",
+      "default": "10"
+    },
+    {
+      "name": "file_dataset_alt_id",
+      "description": "Saved dataset file identifier used to load and process an scVelo dataset.",
+      "type": "str",
+      "default": "???"
+    },
+    {
+      "name": "measurement_count",
+      "description": "Number of synthetic measurements generated for a motif dataset.",
+      "type": "int",
+      "default": "4000"
+    },
+    {
+      "name": "initial_noise_scale",
+      "description": "Scale of random perturbations applied to synthetic motif initial conditions.",
+      "type": "float",
+      "default": "0.5"
+    }
+  ],
+  "parameter_groups": [
+    {
+      "name": "-ungrouped-",
+      "description": "Experiment-wide controls shared by dataset generation and training.",
+      "parameters": ["rng_seed", "fit", "predict"]
+    },
+    {
+      "name": "trainer",
+      "description": "Lightning trainer, data-loading, and optimization settings.",
+      "parameters": ["batch_size", "learning_rate", "max_steps", "val_check_interval"]
+    },
+    {
+      "name": "model",
+      "description": "Velocity prediction model architecture settings.",
+      "parameters": ["layers"]
+    },
+    {
+      "name": "file_dataset_pancreas",
+      "description": "Preprocessing settings for the pancreas scVelo source data.",
+      "parameters": ["umap_dimension"]
+    },
+    {
+      "name": "file_dataset_dentate_gyrus",
+      "description": "Preprocessing settings for the dentate gyrus scVelo source data.",
+      "parameters": ["umap_dimension"]
+    },
+    {
+      "name": "dataset_pancreas",
+      "description": "Saved-file loading and graph construction settings for pancreas data.",
+      "parameters": ["sparsity_step", "neighbor_count", "file_dataset_alt_id"]
+    },
+    {
+      "name": "dataset_dentate_gyrus",
+      "description": "Saved-file loading and graph construction settings for dentate gyrus data.",
+      "parameters": ["sparsity_step", "neighbor_count", "file_dataset_alt_id"]
+    },
+    {
+      "name": "dataset_simple",
+      "description": "Generation and graph construction settings for the simple motif dataset.",
+      "parameters": ["sparsity_step", "neighbor_count", "measurement_count", "initial_noise_scale"]
+    },
+    {
+      "name": "dataset_oscillation",
+      "description": "Generation and graph construction settings for the oscillation motif dataset.",
+      "parameters": ["sparsity_step", "neighbor_count", "measurement_count", "initial_noise_scale"]
+    },
+    {
+      "name": "dataset_bifurcation",
+      "description": "Generation and graph construction settings for the bifurcation motif dataset.",
+      "parameters": ["sparsity_step", "neighbor_count", "measurement_count", "initial_noise_scale"]
+    },
+    {
+      "name": "dataset_detransition",
+      "description": "Generation and graph construction settings for the detransition motif dataset.",
+      "parameters": ["sparsity_step", "neighbor_count", "measurement_count", "initial_noise_scale"]
+    }
+  ]
+}

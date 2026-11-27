@@ -1,20 +1,145 @@
+import json
 import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import mock_open, patch
 
+import numpy as np
+import torch
 from django.conf import settings
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 
-from django_experiment_tracker.models import GitCommit
+from django_experiment_tracker.models import GitCommit, Parameter, ParameterGroup
+from rna_vel_pred.apps import create_parameters_and_groups
+from rna_vel_pred import datasets
 from rna_vel_pred.management.commands.run_experiment import Command as RunExperimentCommand
 from rna_vel_pred.models import Experiment
 
 get_current_commit = RunExperimentCommand._get_current_commit
+
+
+class DatasetToGraphsTestCase(SimpleTestCase):
+    def test_converts_measurement_dataset_to_graphs(self):
+        pseudotime = np.array([3, 0, 5, 1, 4, 2], dtype=np.float32)
+        position = np.stack((pseudotime, pseudotime + 1), axis=1)
+        velocity = np.tile([3, 4], (len(pseudotime), 1))
+        dataset = datasets.make_measurement_dataset(pseudotime, position, velocity)
+        params = {
+            'dataset_simple': {
+                'neighbor_count': 2,
+                'sparsity_step': 2,
+            },
+        }
+
+        graphs = datasets.dataset_to_graph_dataset(params, dataset)
+
+        self.assertEqual(len(graphs), dataset.sizes['measurement'])
+        self.assertEqual([graph.poi_measurement_id.item() for graph in graphs], list(range(6)))
+        self.assertEqual([graph.poi_t.item() for graph in graphs], list(range(6)))
+        for graph in graphs:
+            self.assertEqual(graph.pos.shape, (2, 2))
+            self.assertEqual(graph.edge_index.shape, (2, 2))
+            torch.testing.assert_close(graph.poi_vel.norm(dim=1), torch.ones(1))
+
+
+class ParameterDefinitionsTestCase(TestCase):
+    def test_shipped_definitions_have_usage_descriptions(self):
+        rng_seed = Parameter.objects.get(parameter_name='rng_seed')
+        dataset_group = ParameterGroup.objects.get(
+            parameter_group_name='dataset_simple'
+        )
+
+        self.assertEqual(
+            rng_seed.parameter_description,
+            'Seed combined with each dataset name for reproducible generation and splitting.',
+        )
+        self.assertEqual(
+            dataset_group.parameter_group_description,
+            'Generation and graph construction settings for the simple motif dataset.',
+        )
+        self.assertSetEqual(
+            set(dataset_group.parameters.values_list('parameter_name', flat=True)),
+            {
+                'sparsity_step',
+                'neighbor_count',
+                'measurement_count',
+                'initial_noise_scale',
+            },
+        )
+
+    def test_existing_descriptions_and_membership_are_repaired(self):
+        parameter = Parameter.objects.create(
+            parameter_name='definition_test_parameter',
+            parameter_description='',
+            parameter_type='int',
+            parameter_default_value='7',
+        )
+        group = ParameterGroup.objects.create(
+            parameter_group_name='definition_test_group',
+            parameter_group_description='',
+        )
+        definitions = {
+            'parameters': [
+                {
+                    'name': parameter.parameter_name,
+                    'description': 'A parameter used to test definition synchronization.',
+                    'type': 'int',
+                    'default': '7',
+                }
+            ],
+            'parameter_groups': [
+                {
+                    'name': group.parameter_group_name,
+                    'description': 'A group used to test definition synchronization.',
+                    'parameters': [parameter.parameter_name],
+                }
+            ],
+        }
+
+        with patch(
+            'rna_vel_pred.apps.Path.open',
+            mock_open(read_data=json.dumps(definitions)),
+        ):
+            create_parameters_and_groups(using='default')
+
+        parameter.refresh_from_db()
+        group.refresh_from_db()
+        self.assertEqual(
+            parameter.parameter_description,
+            'A parameter used to test definition synchronization.',
+        )
+        self.assertEqual(
+            group.parameter_group_description,
+            'A group used to test definition synchronization.',
+        )
+        self.assertTrue(group.parameters.filter(pk=parameter.pk).exists())
+
+    def test_undefined_group_parameter_is_rejected(self):
+        definitions = {
+            'parameters': [],
+            'parameter_groups': [
+                {
+                    'name': 'invalid_group',
+                    'description': 'An invalid test group.',
+                    'parameters': ['missing_parameter'],
+                }
+            ],
+        }
+
+        with patch(
+            'rna_vel_pred.apps.Path.open',
+            mock_open(read_data=json.dumps(definitions)),
+        ):
+            with self.assertRaisesMessage(
+                ValueError,
+                "Parameter group 'invalid_group' references undefined parameters: "
+                'missing_parameter.',
+            ):
+                create_parameters_and_groups(using='default')
 
 
 class ExperimentCommandTestCase(TestCase):

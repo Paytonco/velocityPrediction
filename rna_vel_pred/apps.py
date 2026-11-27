@@ -1,6 +1,75 @@
+import json
+from pathlib import Path
+
 from django.apps import AppConfig
-from django.db.models.signals import post_migrate
 from django.core.management import call_command
+from django.db import transaction
+from django.db.models.signals import post_migrate
+
+
+def record_git_commit(**kwargs):
+    call_command('record_git_commit')
+
+
+def create_parameters_and_groups(**kwargs):
+    from django_experiment_tracker.models import Parameter, ParameterGroup
+
+    using = kwargs.get('using', 'default')
+    definitions_path = Path(__file__).with_name('parameters.json')
+    with definitions_path.open(encoding='utf-8') as definitions_file:
+        definitions = json.load(definitions_file)
+
+    parameter_definitions = {
+        definition['name']: definition
+        for definition in definitions['parameters']
+    }
+    groups = definitions['parameter_groups']
+    for group_definition in groups:
+        undefined_parameters = (
+            set(group_definition['parameters']) - parameter_definitions.keys()
+        )
+        if undefined_parameters:
+            names = ', '.join(sorted(undefined_parameters))
+            raise ValueError(
+                f"Parameter group {group_definition['name']!r} references "
+                f"undefined parameters: {names}."
+            )
+
+    with transaction.atomic(using=using):
+        parameters = {}
+        for name, definition in parameter_definitions.items():
+            parameter, _ = Parameter.objects.using(using).get_or_create(
+                parameter_name=name,
+                defaults={
+                    'parameter_description': definition['description'],
+                    'parameter_type': definition['type'],
+                    'parameter_default_value': definition['default'],
+                },
+            )
+            if parameter.parameter_description != definition['description']:
+                parameter.parameter_description = definition['description']
+                parameter.save(
+                    using=using,
+                    update_fields=['parameter_description'],
+                )
+            parameters[name] = parameter
+
+        for definition in groups:
+            group, _ = ParameterGroup.objects.using(using).get_or_create(
+                parameter_group_name=definition['name'],
+                defaults={
+                    'parameter_group_description': definition['description'],
+                },
+            )
+            if group.parameter_group_description != definition['description']:
+                group.parameter_group_description = definition['description']
+                group.save(
+                    using=using,
+                    update_fields=['parameter_group_description'],
+                )
+            group.parameters.add(
+                *(parameters[name] for name in definition['parameters'])
+            )
 
 
 class RnaVelPredConfig(AppConfig):
@@ -8,91 +77,13 @@ class RnaVelPredConfig(AppConfig):
     name = 'rna_vel_pred'
 
     def ready(self):
-        post_migrate.connect(self.add_git_commits, sender=self)
-        post_migrate.connect(self.add_parameters_and_groups, sender=self)
-
-    @staticmethod
-    def add_git_commits(**kwargs):
-        call_command('record_git_commit')
-
-    @staticmethod
-    def add_parameters_and_groups(**kwargs):
-        from django_experiment_tracker import models as tracker_models
-
-        ungrouped_parameters = (
-            tracker_models.Parameter.objects.get_or_create(
-                parameter_name='batch_size', parameter_default_value=str(1024),
-            )[0],
+        post_migrate.connect(
+            record_git_commit,
+            sender=self,
+            dispatch_uid='rna_vel_pred.record_git_commit',
         )
-        pg, pg_created = tracker_models.ParameterGroup.objects.get_or_create(parameter_group_name='-ungrouped-')
-        if pg_created:
-            pg.parameters.set(ungrouped_parameters)
-
-        # scvelo dataset file parameters
-        scvelo_dataset_file_parameters = (
-            tracker_models.Parameter.objects.get_or_create(
-                parameter_name='umap_dimension',
-                parameter_type=tracker_models.ParameterType.INT,
-                parameter_default_value=str(2),
-            )[0],
+        post_migrate.connect(
+            create_parameters_and_groups,
+            sender=self,
+            dispatch_uid='rna_vel_pred.create_parameters_and_groups',
         )
-        scvelo_datasets = (
-            'pancreas',
-            'dentate_gyrus',
-        )
-        for ds in scvelo_datasets:
-            pg, pg_created = tracker_models.ParameterGroup.objects.get_or_create(parameter_group_name=f'file_dataset_{ds}')
-            if pg_created:
-                pg.parameters.set(scvelo_dataset_file_parameters)
-
-        graph_dataset_parameters = (
-            tracker_models.Parameter.objects.get_or_create(
-                parameter_name='sparsity_step',
-                parameter_type=tracker_models.ParameterType.INT,
-                parameter_default_value=str(10),
-            )[0],
-            tracker_models.Parameter.objects.get_or_create(
-                parameter_name='neighbor_count',
-                parameter_type=tracker_models.ParameterType.INT,
-                parameter_default_value=str(10),
-            )[0],
-        )
-
-        scvelo_dataset_parameters = graph_dataset_parameters + (
-            tracker_models.Parameter.objects.get_or_create(
-                parameter_name='file_dataset_alt_id',
-                parameter_type=tracker_models.ParameterType.STRING,
-                parameter_default_value='???',
-            )[0],
-        )
-        for ds in scvelo_datasets:
-            pg, pg_created = tracker_models.ParameterGroup.objects.get_or_create(parameter_group_name=f'dataset_{ds}')
-            if pg_created:
-                pg.parameters.set(scvelo_dataset_parameters)
-
-        generated_dataset_parameters =  graph_dataset_parameters + (
-            tracker_models.Parameter.objects.get_or_create(
-                parameter_name='measurement_count',
-                parameter_type=tracker_models.ParameterType.INT,
-                parameter_default_value=str(4000),
-            )[0],
-            tracker_models.Parameter.objects.get_or_create(
-                parameter_name='initial_noise_scale',
-                parameter_type=tracker_models.ParameterType.FLOAT,
-                parameter_default_value=str(0.5),
-            )[0],
-        )
-        generated_datasets = (
-            'simple',
-            'oscillation',
-            'bifurcation',
-            'detransition',
-        )
-        for ds in generated_datasets:
-            pg, pg_created = tracker_models.ParameterGroup.objects.get_or_create(parameter_group_name=f'dataset_{ds}')
-            if pg_created:
-                pg.parameters.set(generated_dataset_parameters)
-
-        # pg, pg_created = tracker_models.ParameterGroup.objects.get_or_create(parameter_group_name='graph_dataset')
-        # if pg_created:
-        #     pg.parameters.set(graph_dataset_parameters)
