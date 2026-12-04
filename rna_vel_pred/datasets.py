@@ -1,7 +1,9 @@
 import enum
 from functools import partial
 import hashlib
+from pathlib import Path
 
+import anndata
 import numpy as np
 import torch
 import torch_geometric as tg
@@ -188,6 +190,7 @@ class Dataset(str, enum.Enum):
     PANCREAS = 'dataset_pancreas'
     DENTATE_GYRUS = 'dataset_dentate_gyrus'
     BONEMARROW = 'dataset_bonemarrow'
+    FOREBRAIN = 'dataset_forebrain'
 
 
 def get_dataset_rng(rng_seed, ds_enum):
@@ -221,6 +224,8 @@ def get_process_dataset_func(ds_enum):
             return process_dentate_gyrus
         case Dataset.BONEMARROW:
             return process_bonemarrow
+        case Dataset.FOREBRAIN:
+            return process_forebrain
         case _:
             raise ValueError(f'Unknown dataset: {ds_enum}')
 
@@ -240,23 +245,19 @@ def process_bonemarrow(raw_file_path, umap_dimension=2):
     return process_scvelo(raw_data, umap_dimension)
 
 
-# def download_forebrain():
-#     try:
-#         adata = scvelo.datasets.forebrain()
-#     except (TypeError, anndata._io.utils.AnnDataReadError):
-#         f = tables.open_file(data_dir/cfg.h5ad_path, mode='r+')
-#         # these are empty
-#         f.remove_node('/row_graphs')
-#         f.remove_node('/col_graphs')
-#         # rename to match AnnData data structure
-#         f.rename_node('/row_attrs', 'obs')
-#         f.rename_node('/col_attrs', 'var')
-#         f.rename_node('/matrix', 'X')
-#         f.close()
-
-
-def process_forebrain():
-    return process_scvelo(scvelo.datasets.forebrain)
+def process_forebrain(raw_file_path, umap_dimension=2):
+    # Unlike the other scVelo example datasets (.h5ad), forebrain is distributed as a
+    # velocyto .loom file (genes x cells). Convert it once to a standard .h5ad
+    # (cells x genes; X=spliced, layers spliced/unspliced) at raw_file_path.
+    raw_file_path = Path(raw_file_path)
+    if not raw_file_path.exists():
+        loom_path = raw_file_path.with_suffix('.loom')
+        loom_path.parent.mkdir(parents=True, exist_ok=True)
+        loom_data = scvelo.datasets.forebrain(file_path=loom_path)
+        loom_data.write_h5ad(raw_file_path)
+        loom_path.unlink(missing_ok=True)
+    raw_data = anndata.read_h5ad(raw_file_path)
+    return process_scvelo(raw_data, umap_dimension)
 
 
 if __name__ == '__main__':

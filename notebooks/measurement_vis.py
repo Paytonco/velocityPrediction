@@ -224,7 +224,7 @@ def _():
 
 @app.cell
 def _(processed_data_dir, raw_data_dir):
-    _dataset = datasets.get_dataset(
+    _dataset = datasets.get_saved_dataset(
         processed_file_path=processed_data_dir/'pancreas'/'pancreas.nc',
         process_dataset_func=partial(datasets.process_pancreas, raw_data_dir/'pancreas'/'pancreas.h5ad'),
     )
@@ -240,7 +240,7 @@ def _(processed_data_dir, raw_data_dir):
 
 @app.cell
 def _(processed_data_dir, raw_data_dir):
-    _dataset = datasets.get_dataset(
+    _dataset = datasets.get_saved_dataset(
         processed_file_path=processed_data_dir/'dentate_gyrus'/'dentate_gyrus.nc',
         process_dataset_func=partial(datasets.process_dentate_gyrus, raw_data_dir/'dentate_gyrus'/'dentate_gyrus.h5ad'),
     )
@@ -256,7 +256,7 @@ def _(processed_data_dir, raw_data_dir):
 
 @app.cell
 def _(processed_data_dir, raw_data_dir):
-    _dataset = datasets.get_dataset(
+    _dataset = datasets.get_saved_dataset(
         processed_file_path=processed_data_dir/'bonemarrow'/'bonemarrow.nc',
         process_dataset_func=partial(datasets.process_bonemarrow, raw_data_dir/'bonemarrow'/'bonemarrow.h5ad'),
     )
@@ -271,14 +271,18 @@ def _(processed_data_dir, raw_data_dir):
 
 
 @app.cell
-def _():
-    # _fig, _ax = make_plot_pseudotime(datasets.get_dataset(
-    #     processed_file_path=processed_data_dir/'bonemarrow'/'bonemarrow.nc',
-    #     process_dataset_func=partial(datasets.process_dentate_gyrus, raw_data_dir/'bonemarrow'/'bonemarrow.h5ad'),
-    # ))
-    # _fig.savefig(save_dir/'DatasetForebrain.pdf')
-    # _fig.savefig('DatasetForebrain.pdf')
-    # _fig
+def _(processed_data_dir, raw_data_dir):
+    _dataset = datasets.get_saved_dataset(
+        processed_file_path=processed_data_dir/'forebrain'/'forebrain.nc',
+        process_dataset_func=partial(datasets.process_forebrain, raw_data_dir/'forebrain'/'forebrain.h5ad'),
+    )
+    _fig, _ax = make_plot_pseudotime(_dataset)
+    _pseudotime_index_fig, _ = make_plot_pseudotime_index(_dataset)
+    _fig.savefig(save_dir/'DatasetForebrain.pdf')
+    _fig.savefig('DatasetForebrain.pdf')
+    _pseudotime_index_fig.savefig(save_dir/'DatasetForebrainPseudotimeIndex.pdf')
+    _pseudotime_index_fig.savefig('DatasetForebrainPseudotimeIndex.pdf')
+    mo.vstack([_fig, _pseudotime_index_fig])
     return
 
 
